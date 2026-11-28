@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { monthIndex, simulate } from './engine/simulate';
-import type { LoanInput, PrepaymentOptions } from './engine/types';
+import { simulate } from './engine/simulate';
+import { simulatePlan, type PlanSnapshot } from './lib/plan';
 import { fromQuery, toQuery, type PlanState } from './lib/state';
-import { duration, inr, words } from './lib/format';
+import { duration, inr, short, words } from './lib/format';
 import { Field, MoneyInput } from './ui/Field';
 import { Flow, PayOff, Rates, Schedule, Summary, Tax } from './ui/Sections';
 import { Faq, Tools } from './ui/Tools';
@@ -34,6 +34,7 @@ function useTheme() {
 export default function App() {
   const [s, setS] = useState<PlanState>(() => fromQuery(window.location.search));
   const set = useCallback((patch: Partial<PlanState>) => setS((prev) => ({ ...prev, ...patch })), []);
+  const [pinnedState, setPinnedState] = useState<PlanState | null>(null);
   const { dark, toggle } = useTheme();
   const [copied, setCopied] = useState(false);
 
@@ -43,25 +44,22 @@ export default function App() {
     return () => clearTimeout(t);
   }, [s]);
 
-  const input: LoanInput = useMemo(() => ({
-    principal: s.amount, annualRate: s.rate, tenureMonths: s.years * 12, processingFees: s.fees, emiStartDate: `${s.start}-01`,
-  }), [s.amount, s.rate, s.years, s.fees, s.start]);
-
   const { base, plan, planned, fiveK } = useMemo(() => {
-    const prepayment: PrepaymentOptions = {
-      extraEMIMonthly: s.extra, extraEMIFrequencyMonths: s.every, extraEMIStartDate: `${s.extraFrom}-01`,
-      lumpSumEnabled: s.lump > 0, lumpSumPayment: s.lump > 0 ? { month: 1, amount: s.lump, date: `${s.lumpAt}-01` } : undefined,
+    const result = simulatePlan(s);
+    const five = simulate(result.input, { prepayment: { extraEMIMonthly: 5000 } });
+    return {
+      ...result,
+      fiveK: {
+        saved: result.base.totalInterest - five.totalInterest,
+        earlier: result.base.actualTenureMonths - five.actualTenureMonths,
+      },
     };
-    const rates = s.ratesOn && s.changes.length
-      ? { rateChangeMode: s.rateMode, changes: s.changes.map((c) => ({ month: monthIndex(input.emiStartDate, `${c.at}-01`) ?? 1, newRate: c.rate })) }
-      : null;
-    const stepUp = s.stepOn && s.stepPct > 0 ? { stepUpPercentage: s.stepPct, intervalMonths: s.stepYears * 12 } : null;
-    const base = simulate(input);
-    const planned = s.extra > 0 || s.lump > 0 || !!rates || !!stepUp;
-    const plan = planned ? simulate(input, { prepayment, rates, stepUp }) : base;
-    const five = simulate(input, { prepayment: { extraEMIMonthly: 5000 } });
-    return { base, plan, planned, fiveK: { saved: base.totalInterest - five.totalInterest, earlier: base.actualTenureMonths - five.actualTenureMonths } };
-  }, [input, s.extra, s.every, s.extraFrom, s.lump, s.lumpAt, s.ratesOn, s.changes, s.rateMode, s.stepOn, s.stepPct, s.stepYears]);
+  }, [s]);
+
+  const pinned: PlanSnapshot | null = useMemo(
+    () => (pinnedState ? { state: pinnedState, sim: simulatePlan(pinnedState).plan } : null),
+    [pinnedState],
+  );
 
   // On phones, keep the EMI in view once the big figure scrolls away.
   const hero = useRef<HTMLDivElement>(null);
@@ -77,7 +75,28 @@ export default function App() {
     navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); });
   }
 
-  const props = { s, set, plan, base, planned };
+  const dockBaseline = pinned?.sim ?? base;
+  const dockSaved = Math.round((dockBaseline.totalInterest - plan.totalInterest) * 100) / 100;
+  const dockPillClass = dockSaved > 0 ? 'dock-pill save' : dockSaved < 0 ? 'dock-pill cost' : 'dock-pill neutral';
+  const dockPillText = dockSaved > 0
+    ? `Saves ${short(dockSaved)} vs baseline`
+    : dockSaved < 0
+      ? `+${short(-dockSaved)} vs baseline`
+      : pinned
+        ? 'Same as baseline'
+        : '₹0 saved vs baseline';
+
+  const props = {
+    s,
+    set,
+    plan,
+    base,
+    planned,
+    pinned,
+    onPin: () => setPinnedState(s),
+    onUnpin: () => setPinnedState(null),
+  };
+
   return (
     <>
       <header className="wrap top">
@@ -125,11 +144,25 @@ export default function App() {
       </footer>
 
       <div className={`dock${dock ? ' show' : ''}`} aria-hidden={!dock}>
-        <div><b>{inr(plan.monthlyEMI)}</b><br /><span>a month for {duration(plan.actualTenureMonths)}</span></div>
+        <div className="dock-main">
+          <b>{inr(plan.monthlyEMI)}</b>
+          <span>a month for {duration(plan.actualTenureMonths)}</span>
+          <span
+            className={dockPillClass}
+            aria-label={
+              dockSaved > 0
+                ? `Interest saved vs baseline: ${inr(dockSaved)}`
+                : dockSaved < 0
+                  ? `Extra interest vs baseline: ${inr(-dockSaved)}`
+                  : 'No interest difference vs baseline'
+            }
+          >
+            {dockPillText}
+          </span>
+        </div>
         <button
-          className="icon-btn"
+          className="icon-btn dock-edit"
           tabIndex={dock ? 0 : -1}
-          style={{ color: 'var(--paper)', borderColor: 'rgba(255,255,255,.3)' }}
           onClick={() => window.scrollTo({
             top: 0,
             behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
