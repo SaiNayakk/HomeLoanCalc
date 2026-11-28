@@ -84,7 +84,8 @@ export function PayOff({ s, set, plan, base, fiveK }: Props & { fiveK: { saved: 
           </select>
         </div>
         <Mini label="Starting" type="month" value={s.extraFrom} onChange={(v) => v && set({ extraFrom: v })} />
-        <div />
+      </div>
+      <div className="grid2" style={{ marginTop: 14 }}>
         <Mini label="One-time lump sum" money value={s.lump || ''} onChange={(v) => set({ lump: Math.max(0, Number(v) || 0) })} />
         <Mini label="Paid in" type="month" value={s.lumpAt} onChange={(v) => v && set({ lumpAt: v })} />
       </div>
@@ -93,7 +94,7 @@ export function PayOff({ s, set, plan, base, fiveK }: Props & { fiveK: { saved: 
         {s.stepOn && (
           <div className="grid2" style={{ paddingBottom: 6 }}>
             <Mini label="Increase by" suffix="%" value={s.stepPct} onChange={(v) => set({ stepPct: Math.min(50, Math.max(0, Number(v) || 0)) })} />
-            <Mini label="Every" suffix="years" value={s.stepYears} onChange={(v) => set({ stepYears: Math.min(10, Math.max(1, Math.round(Number(v) || 1))) })} />
+            <Mini label="Every" suffix="years" value={s.stepYears} step={1} minValid={1} onChange={(v) => set({ stepYears: Math.min(10, Math.max(1, Math.round(Number(v) || 1))) })} />
           </div>
         )}
       </div>
@@ -129,10 +130,12 @@ export function Rates({ s, set, plan }: Props) {
       {s.ratesOn && (
         <>
           {s.changes.map((c, i) => (
-            <div className="row" key={i} style={{ marginBottom: 10, alignItems: 'flex-end' }}>
-              <div style={{ flex: 1 }}><Mini label="From" type="month" value={c.at} onChange={(v) => v && set({ changes: s.changes.map((x, j) => (j === i ? { ...x, at: v } : x)) })} /></div>
-              <div style={{ flex: 1 }}><Mini label="New rate" suffix="%" value={c.rate} step={0.05} onChange={(v) => set({ changes: s.changes.map((x, j) => (j === i ? { ...x, rate: Math.min(30, Math.max(0, Number(v) || 0)) } : x)) })} /></div>
-              <button className="remove" aria-label="Remove this rate change" onClick={() => { const changes = s.changes.filter((_, j) => j !== i); set({ changes, ratesOn: changes.length > 0 }); }}>×</button>
+            <div className="rate-row" key={i}>
+              <div className="rate-from"><Mini label="From" type="month" value={c.at} onChange={(v) => v && set({ changes: s.changes.map((x, j) => (j === i ? { ...x, at: v } : x)) })} /></div>
+              <div className="rate-pair">
+                <div style={{ flex: 1, minWidth: 0 }}><Mini label="New rate" suffix="%" value={c.rate} step={0.05} onChange={(v) => set({ changes: s.changes.map((x, j) => (j === i ? { ...x, rate: Math.min(30, Math.max(0, Number(v) || 0)) } : x)) })} /></div>
+                <button className="remove" aria-label="Remove this rate change" onClick={() => { const changes = s.changes.filter((_, j) => j !== i); set({ changes, ratesOn: changes.length > 0 }); }}>×</button>
+              </div>
             </div>
           ))}
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 6 }}>
@@ -239,8 +242,23 @@ export function Schedule({ s, plan }: Props) {
           <tbody>
             {years.map((y, i) => (
               <Fragment key={i}>
-                <tr onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
-                  <td>{open === i ? '▾' : '▸'} {y.label}</td><td className="green">{inr(y.principal)}</td>{hasExtra && <td>{inr(y.extra)}</td>}<td className="clay">{inr(y.interest)}</td><td>{inr(y.balance)}</td>
+                <tr onClick={() => setOpen(open === i ? null : i)}>
+                  <td>
+                    <button
+                      type="button"
+                      className="row-btn"
+                      aria-expanded={open === i}
+                      aria-label={`Year ${y.label}, ${open === i ? 'hide' : 'show'} monthly breakdown`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpen(open === i ? null : i);
+                      }}
+                    >
+                      <span aria-hidden="true">{open === i ? '▾' : '▸'}</span>
+                      <span>{y.label}</span>
+                    </button>
+                  </td>
+                  <td className="green">{inr(y.principal)}</td>{hasExtra && <td>{inr(y.extra)}</td>}<td className="clay">{inr(y.interest)}</td><td>{inr(y.balance)}</td>
                 </tr>
                 {open === i && plan.schedule.slice(i * 12, i * 12 + 12).map((r) => (
                   <tr className="sub" key={r.month}>
