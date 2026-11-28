@@ -1,11 +1,23 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { inr, short } from '../lib/format';
-import type { YearRow } from '../lib/years';
+import { findInflectionYear, type YearRow } from '../lib/years';
 
-const H = 230, PAD_T = 12, PAD_B = 26, PAD_L = 0, PAD_R = 44;
+const H = 236, PAD_T = 18, PAD_B = 26, PAD_L = 0, PAD_R = 44;
 
 /** Per-year bars (principal under interest) with the balance line over them. */
-export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseYears?: YearRow[]; principal: number }) {
+export function Chart({
+  years,
+  baseYears,
+  principal,
+  basePrincipal,
+  isPinnedBaseline = false,
+}: {
+  years: YearRow[];
+  baseYears?: YearRow[];
+  principal: number;
+  basePrincipal?: number;
+  isPinnedBaseline?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const barRefs = useRef<(SVGRectElement | null)[]>([]);
   const [w, setW] = useState<number | null>(null);
@@ -28,7 +40,9 @@ export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseY
     return () => ro.disconnect();
   }, []);
 
+  const inflection = useMemo(() => findInflectionYear(years), [years]);
   const n = Math.max(years.length, baseYears?.length ?? 0);
+  const maxBalance = Math.max(principal, basePrincipal ?? 0, 1);
   const chartW = w ?? 0;
   const g = useMemo(() => {
     const innerW = Math.max(1, chartW - PAD_L - PAD_R), innerH = H - PAD_T - PAD_B;
@@ -36,16 +50,21 @@ export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseY
     const barW = Math.max(3, Math.min(26, band * 0.62));
     const maxPaid = Math.max(...years.map((y) => y.principal + y.extra + y.interest), 1);
     const yBar = (v: number) => (v / maxPaid) * innerH;
-    const yBal = (v: number) => PAD_T + innerH - (v / principal) * innerH;
+    const yBal = (v: number) => PAD_T + innerH - (v / maxBalance) * innerH;
     const xMid = (i: number) => PAD_L + band * i + band / 2;
-    const line = (rows: YearRow[]) => [`M${PAD_L},${yBal(principal)}`, ...rows.map((r, i) => `L${xMid(i)},${yBal(r.balance)}`)].join(' ');
+    const line = (rows: YearRow[], startBal: number) => [
+      `M${PAD_L},${yBal(startBal)}`,
+      ...rows.map((r, i) => `L${xMid(i)},${yBal(r.balance)}`),
+    ].join(' ');
     return { innerW, innerH, band, barW, yBar, yBal, xMid, line, maxPaid };
-  }, [chartW, n, years, principal]);
+  }, [chartW, n, years, maxBalance]);
 
   const maxLabels = Math.max(2, Math.floor(g.innerW / 44));
   const every = Math.max(1, Math.ceil(n / maxLabels));
   const h = hover !== null ? years[hover] : null;
   const tipPad = w !== null ? Math.min(95, w / 2) : 95;
+  const inflectX = inflection ? g.xMid(inflection.index) : 0;
+  const inflectTagX = w !== null ? Math.min(Math.max(inflectX, 18), Math.max(18, w - PAD_R - 18)) : inflectX;
 
   function onBarKeyDown(e: React.KeyboardEvent<SVGRectElement>, index: number) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -67,11 +86,16 @@ export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseY
       {w === null ? (
         <div style={{ height: H }} aria-hidden="true" />
       ) : (
-        <svg width={w} height={H} role="group" aria-label={`Payments per year for ${years.length} years: principal and interest, and the balance left at the end of each year.`}>
+        <svg
+          width={w}
+          height={H}
+          role="group"
+          aria-label={`Payments per year for ${years.length} years: principal and interest, and the balance left at the end of each year.${inflection ? ` Year ${inflection.yearNumber}: more goes to principal than interest.` : ''}`}
+        >
           {[0.25, 0.5, 0.75, 1].map((f) => (
             <line key={f} className="grid" x1={PAD_L} x2={w - PAD_R} y1={PAD_T + g.innerH * (1 - f)} y2={PAD_T + g.innerH * (1 - f)} />
           ))}
-          <text className="axis" x={w - PAD_R + 6} y={g.yBal(principal) + 4}>{short(principal)}</text>
+          <text className="axis" x={w - PAD_R + 6} y={g.yBal(maxBalance) + 4}>{short(maxBalance)}</text>
           <text className="axis" x={w - PAD_R + 6} y={g.yBal(0)}>₹0</text>
           {hover !== null && <rect className="hover-col" x={PAD_L + g.band * hover} y={PAD_T} width={g.band} height={g.innerH} />}
           {years.map((y, i) => {
@@ -85,8 +109,15 @@ export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseY
               </g>
             );
           })}
-          {baseYears && <path className="bal-base" d={g.line(baseYears)} />}
-          <path className="bal" d={g.line(years)} />
+          {baseYears && <path className="bal-base" d={g.line(baseYears, basePrincipal ?? principal)} />}
+          <path className="bal" d={g.line(years, principal)} />
+          {inflection && (
+            <g className="inflect-marker" aria-hidden="true">
+              <line className="inflect-line" x1={inflectX} x2={inflectX} y1={PAD_T + 10} y2={PAD_T + g.innerH} />
+              <circle className="inflect-dot" cx={inflectX} cy={PAD_T + 10} r={3.5} />
+              <text className="inflect-tag" x={inflectTagX} y={PAD_T - 2} textAnchor="middle">Yr {inflection.yearNumber}</text>
+            </g>
+          )}
           {years.map((y, i) => {
             const label = `${y.label}: Principal ${inr(y.principal)}${y.extra > 0 ? `, Prepaid ${inr(y.extra)}` : ''}, Interest ${inr(y.interest)}, Balance after ${inr(y.balance)}`;
             return (
@@ -122,11 +153,22 @@ export function Chart({ years, baseYears, principal }: { years: YearRow[]; baseY
           <div><span>Balance after</span><span>{short(h.balance)}</span></div>
         </div>
       )}
+      {inflection && (
+        <p className="chart-inflection">
+          <span className="inflect-pill">Inflection</span>
+          <span>Year {inflection.yearNumber} ({inflection.row.label}): more goes to principal than interest</span>
+        </p>
+      )}
       <div className="legend">
         <span><i style={{ background: 'var(--green)' }} />Principal</span>
         <span><i style={{ background: 'var(--clay)' }} />Interest</span>
         <span><i style={{ background: 'var(--ink)', height: 2, verticalAlign: 3 }} />Balance left</span>
-        {baseYears && <span><i style={{ background: 'var(--muted)', height: 2, verticalAlign: 3 }} />Balance without your plan</span>}
+        {baseYears && (
+          <span>
+            <i style={{ background: 'var(--muted)', height: 2, verticalAlign: 3 }} />
+            {isPinnedBaseline ? 'Pinned baseline balance' : 'Balance without your plan'}
+          </span>
+        )}
       </div>
     </div>
   );

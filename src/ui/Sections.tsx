@@ -1,31 +1,69 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import type { Simulation } from '../engine/simulate';
+import { solvePrepaymentForTargetYear, type PrepaymentFrequency } from '../engine/solver';
 import { taxBenefits } from '../engine/tax';
 import type { PlanState } from '../lib/state';
+import { comparePlans, loanInputFromState, simulationOptionsFromState, type PlanSnapshot } from '../lib/plan';
 import { duration, inr, monthDate, monthYear, short, ymOf } from '../lib/format';
 import { Chart } from './Chart';
 import { byLoanYear } from '../lib/years';
 import { Mini, Toggle } from './Field';
 
 type Set = (patch: Partial<PlanState>) => void;
-interface Props { s: PlanState; set: Set; plan: Simulation; base: Simulation; planned: boolean }
+interface Props {
+  s: PlanState;
+  set: Set;
+  plan: Simulation;
+  base: Simulation;
+  planned: boolean;
+  pinned?: PlanSnapshot | null;
+  onPin?: () => void;
+  onUnpin?: () => void;
+}
 
 const endOf = (s: PlanState, months: number) => monthYear(monthDate(s.start, months - 1));
+
+function cadenceText(every: PrepaymentFrequency): string {
+  if (every === 1) return 'every month';
+  if (every === 3) return 'every 3 months';
+  if (every === 6) return 'every 6 months';
+  return 'once a year';
+}
 
 function Kicker({ n, children }: { n: string; children: React.ReactNode }) {
   return <p className="kicker"><b>{n}</b>{children}</p>;
 }
 
 /* ── 01 · The EMI ─────────────────────────────────────────────── */
-export function Summary({ s, plan, base, planned, heroRef }: Props & { heroRef: React.Ref<HTMLDivElement> }) {
+export function Summary({
+  s, plan, base, planned, pinned, onPin, onUnpin, heroRef,
+}: Props & { heroRef: React.Ref<HTMLDivElement> }) {
   const interestShare = (plan.totalInterest / s.amount) * 100;
   const saved = base.totalInterest - plan.totalInterest;
   const earlier = base.actualTenureMonths - plan.actualTenureMonths;
   const total = s.amount + plan.totalInterest;
   const pShare = (s.amount / total) * 100;
+
+  const comparison = useMemo(
+    () => (pinned ? comparePlans(pinned, { state: s, sim: plan }) : null),
+    [pinned, s, plan],
+  );
+
   return (
     <section className="sheet" aria-labelledby="emi-h">
-      <Kicker n="01">Your monthly EMI</Kicker>
+      <div className="summary-head">
+        <Kicker n="01">Your monthly EMI</Kicker>
+        {(onPin || onUnpin) && (
+          <button
+            type="button"
+            className={pinned ? 'icon-btn pin-active no-print' : 'icon-btn no-print'}
+            aria-pressed={!!pinned}
+            onClick={pinned ? onUnpin : onPin}
+          >
+            {pinned ? 'Unpin baseline' : 'Pin as baseline'}
+          </button>
+        )}
+      </div>
       <div ref={heroRef} className="hero-emi" id="emi-h">{inr(plan.monthlyEMI)}<small>a month</small></div>
       <p className="story">
         Over <strong>{duration(plan.actualTenureMonths)}</strong> you&apos;ll pay <strong className="clay">{short(plan.totalInterest)}</strong> in interest,{' '}
@@ -42,6 +80,95 @@ export function Summary({ s, plan, base, planned, heroRef }: Props & { heroRef: 
         {plan.totalExtraPayments > 0 && <li><span>Of which you prepay</span><span>{inr(plan.totalExtraPayments)}</span></li>}
         <li className="total"><span>Total you pay the bank</span><span>{inr(plan.totalPayable)}</span></li>
       </ul>
+      {pinned && comparison && (
+        <div className="compare" aria-label="Pinned baseline versus Plan B comparison">
+          <div className="compare-head">
+            <span>Pinned baseline vs Plan B</span>
+            {onUnpin && <button type="button" className="link-btn no-print" onClick={onUnpin}>Unpin</button>}
+          </div>
+          <div className="compare-table" role="table" aria-label="Scenario comparison">
+            <div className="compare-row compare-cols" role="row">
+              <span className="compare-metric" role="columnheader">Metric</span>
+              <span className="compare-val" role="columnheader">Baseline</span>
+              <span className="compare-val" role="columnheader">Plan B</span>
+            </div>
+            <div className="compare-row" role="row">
+              <span className="compare-metric" role="rowheader">Monthly EMI</span>
+              <div className="compare-pair" role="none">
+                <span className="compare-val" role="cell"><small>Baseline</small>{inr(pinned.sim.monthlyEMI)}</span>
+                <span className="compare-val" role="cell"><small>Plan B</small>{inr(plan.monthlyEMI)}</span>
+              </div>
+            </div>
+            <div className="compare-row" role="row">
+              <span className="compare-metric" role="rowheader">Total interest</span>
+              <div className="compare-pair" role="none">
+                <span className="compare-val" role="cell"><small>Baseline</small>{inr(pinned.sim.totalInterest)}</span>
+                <span className="compare-val" role="cell"><small>Plan B</small>{inr(plan.totalInterest)}</span>
+              </div>
+            </div>
+            <div className="compare-row" role="row">
+              <span className="compare-metric" role="rowheader">Tenure</span>
+              <div className="compare-pair" role="none">
+                <span className="compare-val" role="cell"><small>Baseline</small>{duration(pinned.sim.actualTenureMonths)}</span>
+                <span className="compare-val" role="cell"><small>Plan B</small>{duration(plan.actualTenureMonths)}</span>
+              </div>
+            </div>
+            <div className="compare-row" role="row">
+              <span className="compare-metric" role="rowheader">Payoff date</span>
+              <div className="compare-pair" role="none">
+                <span className="compare-val" role="cell"><small>Baseline</small>{endOf(pinned.state, pinned.sim.actualTenureMonths)}</span>
+                <span className="compare-val" role="cell"><small>Plan B</small>{endOf(s, plan.actualTenureMonths)}</span>
+              </div>
+            </div>
+          </div>
+          {comparison.isUnchanged ? (
+            <p className="note">Baseline pinned. Change any input or prepayment to compare Plan B side by side.</p>
+          ) : (
+            <div className={comparison.interestSaved < 0 ? 'callout warn' : 'callout'}>
+              <span
+                className="callout-num"
+                style={comparison.interestSaved < 0 ? { color: 'var(--clay)' } : undefined}
+              >
+                {comparison.interestSaved > 0
+                  ? short(comparison.interestSaved)
+                  : comparison.interestSaved < 0
+                    ? `+${short(-comparison.interestSaved)}`
+                    : '₹0'}
+              </span>
+              <span>
+                {comparison.interestSaved > 0 && (
+                  <>
+                    saved in interest ({inr(comparison.interestSaved)} less than baseline)
+                    {comparison.tenureMonthsSaved > 0 && <> and ends <b>{duration(comparison.tenureMonthsSaved)}</b> earlier</>}
+                    {comparison.tenureMonthsSaved < 0 && <> with <b>{duration(-comparison.tenureMonthsSaved)}</b> longer tenure</>}
+                    .
+                  </>
+                )}
+                {comparison.interestSaved < 0 && (
+                  <>
+                    more interest than baseline ({inr(-comparison.interestSaved)} extra)
+                    {comparison.tenureMonthsSaved < 0 && <> and ends <b>{duration(-comparison.tenureMonthsSaved)}</b> later</>}
+                    {comparison.tenureMonthsSaved > 0 && <> while ending <b>{duration(comparison.tenureMonthsSaved)}</b> earlier</>}
+                    .
+                  </>
+                )}
+                {comparison.interestSaved === 0 && (
+                  <>
+                    interest difference vs baseline
+                    {comparison.tenureMonthsSaved !== 0 && (
+                      <>
+                        ; ends <b>{duration(Math.abs(comparison.tenureMonthsSaved))}</b>{' '}
+                        {comparison.tenureMonthsSaved > 0 ? 'earlier' : 'later'}
+                      </>
+                    )}
+                    .
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       {plan.emiRaised && (
         <p className="callout warn">At the higher rate, the EMI wouldn&apos;t cover the month&apos;s interest, so it&apos;s been raised to keep the loan shrinking. Banks do the same, usually after asking you.</p>
       )}
@@ -50,9 +177,12 @@ export function Summary({ s, plan, base, planned, heroRef }: Props & { heroRef: 
 }
 
 /* ── 02 · Where the money goes ────────────────────────────────── */
-export function Flow({ s, plan, base, planned }: Props) {
+export function Flow({ s, plan, base, planned, pinned }: Props) {
   const years = useMemo(() => byLoanYear(plan.schedule, s.start), [plan, s.start]);
-  const baseYears = useMemo(() => (planned ? byLoanYear(base.schedule, s.start) : undefined), [planned, base, s.start]);
+  const compareYears = useMemo(() => {
+    if (pinned) return byLoanYear(pinned.sim.schedule, pinned.state.start);
+    return planned ? byLoanYear(base.schedule, s.start) : undefined;
+  }, [pinned, planned, base, s.start]);
   const firstYear = years[0];
   const firstShare = firstYear ? (firstYear.interest / (firstYear.interest + firstYear.principal)) * 100 : 0;
   return (
@@ -60,7 +190,13 @@ export function Flow({ s, plan, base, planned }: Props) {
       <Kicker n="02">Where the money goes</Kicker>
       <h2 className="h2">Early EMIs are mostly interest</h2>
       <p className="lede">In the first year, {Math.round(firstShare)}% of what you pay is interest. That share falls every year, which is why money prepaid early saves the most.</p>
-      <Chart years={years} baseYears={baseYears} principal={s.amount} />
+      <Chart
+        years={years}
+        baseYears={compareYears}
+        principal={s.amount}
+        basePrincipal={pinned?.state.amount}
+        isPinnedBaseline={!!pinned}
+      />
     </section>
   );
 }
@@ -70,6 +206,27 @@ export function PayOff({ s, set, plan, base, fiveK }: Props & { fiveK: { saved: 
   const saved = base.totalInterest - plan.totalInterest;
   const earlier = base.actualTenureMonths - plan.actualTenureMonths;
   const perRupee = plan.totalExtraPayments > 0 ? saved / plan.totalExtraPayments : 0;
+
+  const freqId = useId();
+  const [targetYears, setTargetYears] = useState(() => Math.max(1, Math.min(s.years - 5, Math.round(s.years / 2))));
+  const [solverEvery, setSolverEvery] = useState<PrepaymentFrequency>(s.every);
+
+  const solved = useMemo(() => {
+    const input = loanInputFromState(s);
+    const { options } = simulationOptionsFromState(s, input);
+    return solvePrepaymentForTargetYear({
+      input,
+      targetYears,
+      frequencyMonths: solverEvery,
+      options,
+    });
+  }, [s, targetYears, solverEvery]);
+
+  const targetPresets = useMemo(
+    () => [5, 8, 10, 12, 15, 20].filter((y) => y < s.years).slice(0, 4),
+    [s.years],
+  );
+
   return (
     <section className="sheet section">
       <Kicker n="03">Pay it off sooner</Kicker>
@@ -110,6 +267,89 @@ export function PayOff({ s, set, plan, base, fiveK }: Props & { fiveK: { saved: 
           <button className="link-btn" onClick={() => set({ extra: 5000, every: 1 })}>Try it</button>
         </p>
       )}
+
+      <div className="solver-box">
+        <div className="solver-head">
+          <p className="solver-title">Debt-free target solver</p>
+          <span className="field-words">I want to be debt-free by year {targetYears}</span>
+        </div>
+        <div className="grid2">
+          <Mini
+            label="Debt-free by year"
+            suffix="years"
+            value={targetYears}
+            min={1}
+            max={40}
+            step={1}
+            minValid={1}
+            onChange={(v) => setTargetYears(Math.min(40, Math.max(1, Math.round(Number(v) || 1))))}
+          />
+          <div className="mini">
+            <label htmlFor={freqId}>Solve for prepayment</label>
+            <select
+              id={freqId}
+              value={solverEvery}
+              onChange={(e) => setSolverEvery(Number(e.target.value) as PrepaymentFrequency)}
+            >
+              <option value={1}>Every month</option>
+              <option value={3}>Every 3 months</option>
+              <option value={6}>Every 6 months</option>
+              <option value={12}>Once a year</option>
+            </select>
+          </div>
+        </div>
+        {targetPresets.length > 0 && (
+          <div className="chips" aria-label="Target year presets">
+            {targetPresets.map((y) => (
+              <button
+                key={y}
+                type="button"
+                className="chip"
+                aria-pressed={targetYears === y}
+                onClick={() => setTargetYears(y)}
+              >
+                Year {y}
+              </button>
+            ))}
+          </div>
+        )}
+        {solved.status === 'solved' && (
+          <div className="callout">
+            <span className="callout-num">{short(solved.requiredExtra)}</span>
+            <div className="solver-body">
+              <span>
+                Pay <b>{inr(solved.requiredExtra)}</b> {cadenceText(solverEvery)} to be debt-free in{' '}
+                <b>{duration(solved.resultingTenureMonths)}</b> ({endOf(s, solved.resultingTenureMonths)}), saving{' '}
+                <b>{short(solved.interestSaved)}</b> in interest.
+              </span>
+              <div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => set({ extra: solved.requiredExtra, every: solverEvery })}
+                >
+                  Apply to plan
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {solved.status === 'already-met' && (
+          <p className="note">
+            Target already met — without extra recurring prepayments, the loan already finishes in{' '}
+            <b>{duration(solved.resultingTenureMonths)}</b> ({endOf(s, solved.resultingTenureMonths)}).
+          </p>
+        )}
+        {solved.status === 'impossible' && (
+          <div className="callout warn">
+            <span>
+              {solved.reason === 'invalid-target'
+                ? 'Choose a target of at least 1 year.'
+                : `Year ${targetYears} cannot be reached with extra payments starting in ${s.extraFrom}. Move "Starting" earlier or pick a later year.`}
+            </span>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
