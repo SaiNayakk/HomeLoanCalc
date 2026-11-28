@@ -22,10 +22,10 @@ function Eligibility() {
   return (
     <div>
       <div className="grid2">
-        <Mini label="Monthly take-home pay" money value={income || ''} onChange={(v) => setIncome(Math.max(0, Number(v) || 0))} />
+        <Mini label="Monthly take-home pay" money value={income || ''} minValid={1_000} onChange={(v) => setIncome(Math.max(0, Number(v) || 0))} />
         <Mini label="EMIs you already pay" money value={existing || ''} onChange={(v) => setExisting(Math.max(0, Number(v) || 0))} />
         <Mini label="Interest rate" suffix="%" value={rate} step={0.05} onChange={(v) => setRate(Math.min(30, Math.max(0, Number(v) || 0)))} />
-        <Mini label="Tenure" suffix="years" value={years} onChange={(v) => setYears(Math.min(30, Math.max(1, Math.round(Number(v) || 1))))} />
+        <Mini label="Tenure" suffix="years" value={years} step={1} minValid={1} onChange={(v) => setYears(Math.min(30, Math.max(1, Math.round(Number(v) || 1))))} />
       </div>
       <div className="row" style={{ marginTop: 14 }}>
         <span className="note" style={{ margin: 0 }}>Share of pay banks allow for all EMIs</span>
@@ -76,13 +76,13 @@ function RentOrBuy() {
   return (
     <div>
       <div className="grid2">
-        <Mini label="Property price" money value={price || ''} onChange={(v) => setPrice(Math.max(0, Number(v) || 0))} />
+        <Mini label="Property price" money value={price || ''} minValid={10_000} onChange={(v) => setPrice(Math.max(0, Number(v) || 0))} />
         <Mini label="Rent for a similar home" money value={rent || ''} onChange={(v) => setRent(Math.max(0, Number(v) || 0))} />
-        <Mini label="Down payment" suffix="%" value={downPct} onChange={(v) => setDownPct(Math.min(90, Math.max(10, Number(v) || 0)))} />
+        <Mini label="Down payment" suffix="%" value={downPct} minValid={1} onChange={(v) => setDownPct(Math.min(90, Math.max(10, Number(v) || 0)))} />
         <Mini label="Loan rate" suffix="%" value={rate} step={0.05} onChange={(v) => setRate(Math.min(30, Math.max(0, Number(v) || 0)))} />
-        <Mini label="Years" value={years} onChange={(v) => setYears(Math.min(30, Math.max(1, Math.round(Number(v) || 1))))} />
+        <Mini label="Years" value={years} step={1} minValid={1} onChange={(v) => setYears(Math.min(30, Math.max(1, Math.round(Number(v) || 1))))} />
         <Mini label="Rent rises each year" suffix="%" value={rentUp} onChange={(v) => setRentUp(Math.min(20, Math.max(0, Number(v) || 0)))} />
-        <Mini label="Property value rises each year" suffix="%" value={appreciation} onChange={(v) => setAppreciation(Math.min(20, Math.max(-5, Number(v) || 0)))} />
+        <Mini label="Property value rises each year" suffix="%" value={appreciation} min={-5} onChange={(v) => setAppreciation(Math.min(20, Math.max(-5, Number(v) || 0)))} />
         <Mini label="Return on investments" suffix="%" value={invest} onChange={(v) => setInvest(Math.min(20, Math.max(0, Number(v) || 0)))} />
         <Mini label="Stamp duty and registration" suffix="% of price" value={costs} onChange={(v) => setCosts(Math.min(15, Math.max(0, Number(v) || 0)))} />
       </div>

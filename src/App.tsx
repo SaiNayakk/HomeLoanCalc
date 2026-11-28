@@ -3,7 +3,7 @@ import { monthIndex, simulate } from './engine/simulate';
 import type { LoanInput, PrepaymentOptions } from './engine/types';
 import { fromQuery, toQuery, type PlanState } from './lib/state';
 import { duration, inr, words } from './lib/format';
-import { Field } from './ui/Field';
+import { Field, MoneyInput } from './ui/Field';
 import { Flow, PayOff, Rates, Schedule, Summary, Tax } from './ui/Sections';
 import { Faq, Tools } from './ui/Tools';
 
@@ -92,10 +92,10 @@ export default function App() {
         <aside className="panel" aria-label="Your loan">
           <h1 className="panel-title">Home loan EMI calculator</h1>
           <p className="panel-sub">Change anything; everything updates as you type.</p>
-          <Field label="Loan amount" money value={s.amount} onChange={(v) => set({ amount: Math.round(v) })} min={500_000} max={30_000_000} step={100_000}
+          <Field label="Loan amount" money value={s.amount} onChange={(v) => set({ amount: Math.round(v) })} min={500_000} max={30_000_000} step={100_000} minValid={10_000}
             hint={`₹${words(s.amount)}`} presets={[{ label: '25 L', value: 2_500_000 }, { label: '50 L', value: 5_000_000 }, { label: '75 L', value: 7_500_000 }, { label: '1 Cr', value: 10_000_000 }]} />
-          <Field label="Interest rate" value={s.rate} onChange={(v) => set({ rate: Math.min(30, v) })} min={6} max={14} step={0.05} decimals={2} suffix="%" hint="per year, floating" ticks={['6%', '14%']} />
-          <Field label="Tenure" value={s.years} onChange={(v) => set({ years: Math.min(40, Math.max(1, Math.round(v))) })} min={1} max={30} step={1} suffix="years" ticks={['1 year', '30 years']}
+          <Field label="Interest rate" value={s.rate} onChange={(v) => set({ rate: Math.min(30, v) })} min={6} max={14} step={0.05} decimals={2} minValid={0} suffix="%" hint="per year, floating" ticks={['6%', '14%']} />
+          <Field label="Tenure" value={s.years} onChange={(v) => set({ years: Math.min(40, Math.max(1, Math.round(v))) })} min={1} max={30} step={1} minValid={1} suffix="years" ticks={['1 year', '30 years']}
             presets={[10, 15, 20, 25, 30].map((y) => ({ label: `${y} y`, value: y }))} />
           <div className="field">
             <div className="field-head"><label htmlFor="start">First EMI</label><span className="field-words">used for dates and tax years</span></div>
@@ -103,8 +103,7 @@ export default function App() {
           </div>
           <div className="field">
             <div className="field-head"><label htmlFor="fees">Processing fee</label><span className="field-words">optional</span></div>
-            <div className="field-box"><span className="field-affix">₹</span><input id="fees" type="text" inputMode="numeric" value={s.fees ? s.fees.toLocaleString('en-IN') : ''} placeholder="0"
-              onChange={(e) => set({ fees: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
+            <div className="field-box"><span className="field-affix">₹</span><MoneyInput id="fees" value={s.fees} onCommit={(v) => set({ fees: v })} /></div>
           </div>
         </aside>
 
@@ -127,7 +126,17 @@ export default function App() {
 
       <div className={`dock${dock ? ' show' : ''}`} aria-hidden={!dock}>
         <div><b>{inr(plan.monthlyEMI)}</b><br /><span>a month for {duration(plan.actualTenureMonths)}</span></div>
-        <button className="icon-btn" style={{ color: 'var(--paper)', borderColor: 'rgba(255,255,255,.3)' }} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Edit loan</button>
+        <button
+          className="icon-btn"
+          tabIndex={dock ? 0 : -1}
+          style={{ color: 'var(--paper)', borderColor: 'rgba(255,255,255,.3)' }}
+          onClick={() => window.scrollTo({
+            top: 0,
+            behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          })}
+        >
+          Edit loan
+        </button>
       </div>
     </>
   );
