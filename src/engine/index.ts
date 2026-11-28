@@ -31,3 +31,10 @@ export {
   generateScheduleWithEMIStepUp,
   calculateRefinance,
 } from './prepayment';
+
+export {
+  solvePrepaymentForTargetYear,
+  type PrepaymentFrequency,
+  type TargetPayoffInput,
+  type TargetPayoffResult,
+} from './solver';
