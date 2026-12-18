@@ -1,7 +1,18 @@
 import type { AmortizationRow } from '../engine/types';
 import { monthDate } from './format';
 
-export interface YearRow { label: string; principal: number; extra: number; interest: number; balance: number }
+export interface YearRow {
+  label: string;
+  principal: number;
+  extra: number;
+  interest: number;
+  balance: number;
+  months?: AmortizationRow[];
+}
+
+export interface LoanYear extends YearRow {
+  months: AmortizationRow[];
+}
 
 export interface InflectionYear {
   /** 0-based index into the YearRow array */
@@ -12,15 +23,16 @@ export interface InflectionYear {
 }
 
 /** Loan years (12 EMIs each, from the first EMI), labelled by the calendar year they start in. */
-export function byLoanYear(schedule: AmortizationRow[], start: string): YearRow[] {
-  const out: YearRow[] = [];
+export function byLoanYear(schedule: AmortizationRow[], start: string): LoanYear[] {
+  const out: LoanYear[] = [];
   schedule.forEach((r, i) => {
     const k = Math.floor(i / 12);
-    out[k] ??= { label: String(monthDate(start, k * 12).getFullYear()), principal: 0, extra: 0, interest: 0, balance: 0 };
+    out[k] ??= { label: String(monthDate(start, k * 12).getFullYear()), principal: 0, extra: 0, interest: 0, balance: 0, months: [] };
     out[k].principal += r.principal;
     out[k].extra += r.extraPrincipal;
     out[k].interest += r.interest;
     out[k].balance = r.closingBalance;
+    out[k].months.push(r);
   });
   return out;
 }

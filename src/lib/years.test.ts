@@ -49,3 +49,30 @@ describe('findInflectionYear', () => {
     ).toBeNull();
   });
 });
+
+describe('byLoanYear', () => {
+  it('groups months into 12-EMI loan years and matches partial final years after prepayments', () => {
+    const sim = simulate(
+      { principal: 2_000_000, annualRate: 8.5, tenureMonths: 240, emiStartDate: '2026-10-05' },
+      { prepayment: { extraEMIMonthly: 30_000, extraEMIFrequencyMonths: 1 } },
+    );
+    // Confirm the loan actually finishes mid-year (not a multiple of 12 months)
+    expect(sim.actualTenureMonths % 12).not.toBe(0);
+
+    const years = byLoanYear(sim.schedule, '2026-10');
+    expect(years).toHaveLength(Math.ceil(sim.actualTenureMonths / 12));
+
+    const flattened = years.flatMap((y) => y.months);
+    expect(flattened).toEqual(sim.schedule);
+
+    years.forEach((y, i) => {
+      const expectedCount = i < years.length - 1 ? 12 : sim.actualTenureMonths % 12;
+      expect(y.months).toHaveLength(expectedCount);
+      expect(y.principal).toBeCloseTo(y.months.reduce((s, r) => s + r.principal, 0), 6);
+      expect(y.extra).toBeCloseTo(y.months.reduce((s, r) => s + r.extraPrincipal, 0), 6);
+      expect(y.interest).toBeCloseTo(y.months.reduce((s, r) => s + r.interest, 0), 6);
+      expect(y.balance).toBe(y.months.at(-1)!.closingBalance);
+    });
+    expect(years.at(-1)!.balance).toBe(0);
+  });
+});

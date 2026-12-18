@@ -38,11 +38,27 @@ function exactEMI(principal: number, annualRate: number, months: number): number
 }
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Parse YYYY-MM or YYYY-MM-DD in local calendar time so UTC offsets never shift the month. */
+export function parseCalendarDate(raw: string): Date | null {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(raw.trim());
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3] ?? 1);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+    return d;
+  }
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /** Month number (1 = first EMI) of a calendar date, relative to the first EMI date. */
 export function monthIndex(emiStartDate: string | undefined, date: string | undefined): number | null {
   if (!emiStartDate || !date) return null;
-  const s = new Date(emiStartDate), d = new Date(date);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(d.getTime())) return null;
+  const s = parseCalendarDate(emiStartDate), d = parseCalendarDate(date);
+  if (!s || !d) return null;
   return Math.max(1, (d.getFullYear() - s.getFullYear()) * 12 + (d.getMonth() - s.getMonth()) + 1);
 }
 
