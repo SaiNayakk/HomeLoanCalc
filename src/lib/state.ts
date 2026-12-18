@@ -5,7 +5,7 @@
  * Older links (?p=&r=&t=&adv= and ?state=JSON) still open correctly.
  */
 
-import { thisMonth, ymOf } from './format';
+import { monthDate, thisMonth, ymOf } from './format';
 import type { Regime } from '../engine/tax';
 
 export interface RateChange { at: string; rate: number } // at: "YYYY-MM"
@@ -122,7 +122,7 @@ function fromLegacy(o: any, d: PlanState): PlanState {
   if (p.lumpSumEnabled && p.lumpSumPayment?.amount) { s.lump = Number(p.lumpSumPayment.amount) || 0; s.lumpAt = ym(p.lumpSumPayment.date, s.start); }
   const v = o?.variableRate;
   if (v?.changes?.length && o?.showVariableRate !== false) {
-    const start = new Date(`${s.start}-01`);
+    const start = monthDate(s.start);
     s.changes = v.changes.map((c: any) => ({ at: ymOf(new Date(start.getFullYear(), start.getMonth() + (Number(c.month) || 1) - 1, 1)), rate: Number(c.newRate) || s.rate }));
     s.ratesOn = true;
     s.rateMode = v.rateChangeMode === 'reduce-emi' ? 'reduce-emi' : 'reduce-tenure';

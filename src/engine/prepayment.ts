@@ -52,14 +52,15 @@ export function calculateRefinance(
 
   // Combine schedules
   const combinedSchedule = [
-    ...currentCalculation.schedule.slice(0, refinanceMonth - 1),
+    ...currentCalculation.schedule.slice(0, refinanceMonth),
     ...newCalculation.schedule.map((row) => ({
       ...row,
-      month: refinanceMonth + row.month - 1,
+      month: refinanceMonth + row.month,
     })),
   ];
 
   const totalInterest = combinedSchedule.reduce((sum, row) => sum + row.interest, 0);
+  const totalExtraPayments = combinedSchedule.reduce((sum, row) => sum + row.extraPrincipal, 0);
   const totalPayable = currentCalculation.input.principal + totalInterest + (currentCalculation.input.processingFees ?? 0);
 
   return {
@@ -69,6 +70,6 @@ export function calculateRefinance(
     totalInterest: parseFloat(totalInterest.toFixed(2)),
     schedule: combinedSchedule,
     actualTenureMonths: combinedSchedule.length,
-    totalExtraPayments: 0,
+    totalExtraPayments: parseFloat(totalExtraPayments.toFixed(2)),
   };
 }

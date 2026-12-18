@@ -15,6 +15,7 @@
  */
 
 import type { AmortizationRow } from './types';
+import { parseCalendarDate } from './simulate';
 
 export type Regime = 'old' | 'new';
 
@@ -56,7 +57,7 @@ export function financialYear(d: Date): string {
 }
 
 export function taxBenefits(schedule: AmortizationRow[], emiStartDate: string | undefined, t: TaxSettings): TaxSummary {
-  const start = emiStartDate ? new Date(emiStartDate) : new Date();
+  const start = (emiStartDate ? parseCalendarDate(emiStartDate) : null) ?? new Date();
   const byFy = new Map<string, { interest: number; principal: number }>();
   for (const row of schedule) {
     const d = new Date(start.getFullYear(), start.getMonth() + row.month - 1, 1);
@@ -68,8 +69,8 @@ export function taxBenefits(schedule: AmortizationRow[], emiStartDate: string | 
   }
 
   const n = t.borrowers;
-  const room80C = Math.max(0, LIMIT_80C - t.used80C);
-  const rate = t.regime === 'old' ? (t.slabRate / 100) * (1 + CESS) : 0;
+  const room80C = Math.max(0, LIMIT_80C - Math.max(0, t.used80C));
+  const rate = t.regime === 'old' ? (Math.max(0, t.slabRate) / 100) * (1 + CESS) : 0;
   const years: TaxYear[] = [];
   let cappedYears = 0;
   for (const [fy, { interest, principal }] of byFy) {
