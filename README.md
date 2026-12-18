@@ -44,12 +44,13 @@ An Indian home-loan EMI, prepayment, and tax-benefit calculator built with React
 - **Section 24(b) & Section 80C** — models ₹2,00,000/year interest deduction and ₹1,50,000/year principal limit per borrower (accounting for existing 80C usage, 1 or 2 joint borrowers, 5%/20%/30% slab, and 4% health & education cess) with an expandable year-by-year table
 
 ### 06 · Year-by-Year Schedule
-- **Expandable amortization table** — click or keyboard-activate any year row to inspect its 12 monthly rows
+- **Expandable amortization table** — click or keyboard-activate any year row to inspect its months
 - **Export** — **Download CSV** (`home-loan-schedule-YYYY-MM.csv`) and print-friendly stylesheet (**Print**)
 
 ### 07 · Before You Apply & 08 · FAQ
 - **How much can I borrow?** — estimates maximum loan eligibility from take-home pay, existing EMIs, interest rate, tenure, and 40%/50%/60% FOIR
 - **Rent or buy?** — compares net wealth over the tenure when both buyer and renter spend the same monthly amount and invest the difference (plus the renter investing down payment and stamp duty/registration costs)
+- **Should I switch lenders?** — balance-transfer check comparing keep-EMI vs keep-tenure, interest saved net of switching costs, break-even month, and a worth it / marginal / not worth it verdict
 - **FAQ** — collapsible answers covering EMI math, sample loan sizes, tenure trade-offs, prepayments, tax regimes, and rate-change options
 
 ### Sharing, Theme, Mobile & PWA
@@ -79,12 +80,17 @@ An Indian home-loan EMI, prepayment, and tax-benefit calculator built with React
     │   ├── simulate.ts        # Unified month-by-month simulation engine
     │   ├── solver.ts          # Binary-search target-year prepayment solver
     │   ├── tax.ts             # Financial-year Section 24(b) & 80C tax benefit estimator
+    │   ├── transfer.ts        # Balance-transfer (switch lenders) calculator
     │   ├── types.ts           # Shared engine types
     │   ├── index.ts           # Public engine exports
     │   ├── engine.test.ts     # Simulation, edge-case, and tax tests
-    │   └── solver.test.ts     # Target-year solver tests
+    │   ├── simulate.test.ts   # Simulation and refinance edge cases
+    │   ├── solver.test.ts     # Target-year solver tests
+    │   ├── tax.test.ts        # Tax regime, caps and financial-year splitting
+    │   └── transfer.test.ts   # Balance-transfer tests
     ├── lib/
     │   ├── format.ts          # Indian currency/unit formatting and date helpers
+    │   ├── format.test.ts     # Formatting tests
     │   ├── inputs.ts          # Indian digit grouping, caret mapping, deferred commit helpers
     │   ├── inputs.test.ts     # Input formatting and deferred commit tests
     │   ├── plan.ts            # State-to-simulation adapter and baseline comparison helper
@@ -97,7 +103,8 @@ An Indian home-loan EMI, prepayment, and tax-benefit calculator built with React
         ├── Chart.tsx          # Responsive SVG bar + balance chart with inflection marker
         ├── Field.tsx          # Slider/numeric fields, Indian MoneyInput, Mini inputs, Toggle
         ├── Sections.tsx       # Sections 01–06 (Summary, Flow, PayOff, Rates, Tax, Schedule)
-        └── Tools.tsx          # Sections 07–08 (Eligibility, Rent vs Buy, FAQ)
+        ├── Tools.tsx          # Sections 07–08 (Eligibility, Rent vs Buy, Switch lenders, FAQ)
+        └── ui.test.tsx        # Tabs and schedule markup tests
 ```
 
 ## Getting Started

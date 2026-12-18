@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.0] - 2026-11-28
+## [2.1.0] - 2026-12-18
 
 ### Added
+- **"Should I switch lenders?" tool (PR #5):** A third "Before you apply" tab that checks a home-loan balance transfer. It compares keeping the same EMI (finish earlier) with keeping the tenure (lower EMI), shows interest saved net of switching costs and the break-even month, and gives a verdict: marginal under ₹50,000 net or beyond 24 months to break even (`src/engine/transfer.ts`, `src/engine/transfer.test.ts`, `src/ui/Tools.tsx`).
+- **Keyboard-accessible tool tabs (PR #5, #6):** The tool tabs follow the WAI-ARIA tabs pattern: linked tab panel, roving tab stop, and Left/Right/Home/End keys.
+- **Wider test coverage (PR #6):** New tests for tax benefits, money formatting, simulation edge cases, refinancing, schedule year grouping and the tabs/schedule markup (`src/engine/tax.test.ts`, `src/lib/format.test.ts`, `src/engine/simulate.test.ts`, `src/ui/ui.test.tsx`).
 - **Baseline comparison (PR #3):** Added "Pin as baseline" in the EMI summary to compare a pinned loan plan against Plan B across monthly EMI, total interest, tenure, and payoff date, along with a dashed baseline balance curve in the chart (`src/lib/plan.ts`, `src/ui/Sections.tsx`, `src/ui/Chart.tsx`).
 - **Debt-free target-year solver (PR #3):** Added `solvePrepaymentForTargetYear` in the engine and the target-year solver UI (preset year chips, frequency selector, and one-click "Apply to plan") (`src/engine/solver.ts`, `src/engine/solver.test.ts`, `src/ui/Sections.tsx`).
 - **Chart inflection-year marker (PR #3):** Added `findInflectionYear` helper and chart marker/callout highlighting the first loan year where principal and prepayments exceed interest (`src/lib/years.ts`, `src/lib/years.test.ts`, `src/ui/Chart.tsx`).
@@ -17,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deferred Indian numeric input helpers (PR #2):** Added `formatIndianDigits`, `formatIndianWithCaret`, `parseNumericDraft`, and `createDeferredCommit`, plus `MoneyInput` for caret-preserving Indian digit grouping and debounced validation across secondary fields (`src/lib/inputs.ts`, `src/lib/inputs.test.ts`, `src/ui/Field.tsx`).
 
 ### Fixed
+- **Dates shifting a month west of UTC (PR #6):** `YYYY-MM` and `YYYY-MM-DD` dates are now parsed in local time, so tax years, lump-sum and rate-change months no longer move back a month in negative UTC offsets.
+- **Refinance schedule off by one (PR #6):** `calculateRefinance` no longer drops the refinance month and now totals extra payments.
+- **Negative money formatting (PR #6):** Negative amounts show as `−₹500` instead of `₹-500`, and tiny negatives no longer show as `₹-0`.
+- **Schedule months (PR #6):** Each expanded schedule year now lists exactly the months summed in that year's row.
 - **Chart initial render flash (PR #2):** Measured chart container width in `useLayoutEffect` and deferred SVG rendering until measured so the chart no longer flashes at fallback width on mount (`src/ui/Chart.tsx`).
 - **Input formatting and validation (PR #2):** Applied Indian comma grouping to secondary `Mini` money inputs and processing fees, and avoided prematurely clamping partial numeric drafts mid-typing (`src/ui/Field.tsx`, `src/ui/Tools.tsx`, `src/App.tsx`).
 - **Accessibility and keyboard navigation (PR #2):** Added `role="button"`, `aria-label`, and `ArrowLeft`/`ArrowRight`/`Enter`/`Escape` keyboard support on chart year bars; added dedicated accessible toggle buttons (`row-btn`) for expandable schedule years; managed `tabIndex` and `prefers-reduced-motion` scrolling on the mobile dock (`src/ui/Chart.tsx`, `src/ui/Sections.tsx`, `src/App.tsx`).
