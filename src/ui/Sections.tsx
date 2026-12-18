@@ -500,7 +500,7 @@ export function Schedule({ s, plan }: Props) {
                   </td>
                   <td className="green">{inr(y.principal)}</td>{hasExtra && <td>{inr(y.extra)}</td>}<td className="clay">{inr(y.interest)}</td><td>{inr(y.balance)}</td>
                 </tr>
-                {open === i && plan.schedule.slice(i * 12, i * 12 + 12).map((r) => (
+                {open === i && y.months.map((r) => (
                   <tr className="sub" key={r.month}>
                     <td>&nbsp;&nbsp;{monthYear(monthDate(s.start, r.month - 1))}</td><td>{inr(r.principal)}</td>{hasExtra && <td>{inr(r.extraPrincipal)}</td>}<td>{inr(r.interest)}</td><td>{inr(r.closingBalance)}</td>
                   </tr>

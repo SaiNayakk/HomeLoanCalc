@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { inr, short } from '../lib/format';
 import { Mini } from './Field';
 
@@ -98,16 +98,64 @@ function RentOrBuy() {
   );
 }
 
+const TOOL_TABS = [
+  { id: 'elig', label: 'How much can I borrow?', render: () => <Eligibility /> },
+  { id: 'rent', label: 'Rent or buy?', render: () => <RentOrBuy /> },
+] as const;
+
+type ToolTabId = (typeof TOOL_TABS)[number]['id'];
+
 export function Tools() {
-  const [tab, setTab] = useState<'elig' | 'rent'>('elig');
+  const [tab, setTab] = useState<ToolTabId>('elig');
+  const baseId = useId();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const activeTab = TOOL_TABS.find((t) => t.id === tab) ?? TOOL_TABS[0];
+
+  function onTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TOOL_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TOOL_TABS.length) % TOOL_TABS.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = TOOL_TABS.length - 1;
+    if (nextIndex === null) return;
+
+    e.preventDefault();
+    setTab(TOOL_TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  }
+
   return (
     <section className="sheet section tools">
       <p className="kicker"><b>07</b>Before you apply</p>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'elig'} onClick={() => setTab('elig')}>How much can I borrow?</button>
-        <button role="tab" aria-selected={tab === 'rent'} onClick={() => setTab('rent')}>Rent or buy?</button>
+      <div className="tabs" role="tablist" aria-label="Planning tools">
+        {TOOL_TABS.map((t, index) => {
+          const selected = t.id === activeTab.id;
+          return (
+            <button
+              key={t.id}
+              ref={(el) => { tabRefs.current[index] = el; }}
+              type="button"
+              id={`${baseId}-tab-${t.id}`}
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${baseId}-panel-${t.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              onKeyDown={(e) => onTabKeyDown(e, index)}
+            >
+              {t.label}
+            </button>
+          );
+        })}
       </div>
-      {tab === 'elig' ? <Eligibility /> : <RentOrBuy />}
+      <div
+        id={`${baseId}-panel-${activeTab.id}`}
+        role="tabpanel"
+        aria-labelledby={`${baseId}-tab-${activeTab.id}`}
+        tabIndex={0}
+      >
+        {activeTab.render()}
+      </div>
     </section>
   );
 }
