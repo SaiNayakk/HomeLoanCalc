@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { inr, short } from '../lib/format';
+import { calculateBalanceTransfer, type TransferVerdict } from '../engine';
+import { duration, inr, short } from '../lib/format';
 import { Mini } from './Field';
 
 const emiOf = (p: number, rate: number, months: number) => {
@@ -98,63 +99,189 @@ function RentOrBuy() {
   );
 }
 
+const VERDICT_META: Record<TransferVerdict, {
+  label: string;
+  boxStyle?: React.CSSProperties;
+  numStyle?: React.CSSProperties;
+}> = {
+  'worth-it': { label: 'Worth it' },
+  marginal: {
+    label: 'Marginal',
+    boxStyle: { background: 'var(--paper)', border: '1px solid var(--rule-2)' },
+    numStyle: { color: 'var(--ink)' },
+  },
+  'not-worth-it': {
+    label: 'Not worth it',
+    boxStyle: { background: 'var(--clay-soft)' },
+    numStyle: { color: 'var(--clay)' },
+  },
+};
+
+const formatSignedInr = (n: number) => (n < 0 ? `−${inr(-n)}` : inr(n));
+
+/**
+ * Balance transfer check: compares keeping your current loan against switching
+ * to a lower rate, under both "keep same EMI" (finish earlier) and "keep tenure" (lower EMI).
+ */
+function BalanceTransfer() {
+  const [balance, setBalance] = useState(4_000_000);
+  const [currentRate, setCurrentRate] = useState(9.0);
+  const [years, setYears] = useState(15);
+  const [newRate, setNewRate] = useState(8.4);
+  const [costs, setCosts] = useState(25_000);
+
+  const res = useMemo(
+    () =>
+      calculateBalanceTransfer({
+        outstandingBalance: balance,
+        currentRate,
+        remainingYears: years,
+        newRate,
+        switchingCosts: costs,
+      }),
+    [balance, currentRate, years, newRate, costs],
+  );
+
+  const verdict = VERDICT_META[res.verdict];
+  const emiDiffText =
+    res.keepTenure.emiDifference > 0
+      ? `${inr(res.keepTenure.emiDifference)}/mo less`
+      : res.keepTenure.emiDifference < 0
+        ? `${inr(-res.keepTenure.emiDifference)}/mo more`
+        : 'unchanged';
+  const monthsSavedText =
+    res.keepEmi.monthsSaved > 0
+      ? `${res.keepEmi.monthsSaved} month${res.keepEmi.monthsSaved === 1 ? '' : 's'} saved`
+      : res.keepEmi.monthsSaved < 0
+        ? `${-res.keepEmi.monthsSaved} month${res.keepEmi.monthsSaved === -1 ? '' : 's'} longer`
+        : 'unchanged';
+
+  return (
+    <div>
+      <div className="grid2">
+        <Mini label="Outstanding balance" money value={balance || ''} minValid={1_000} onChange={(v) => setBalance(Math.max(0, Number(v) || 0))} />
+        <Mini label="Remaining tenure" suffix="years" value={years} step={1} minValid={1} onChange={(v) => setYears(Math.min(30, Math.max(1, Math.round(Number(v) || 1))))} />
+        <Mini label="Current rate" suffix="%" value={currentRate} step={0.05} onChange={(v) => setCurrentRate(Math.min(30, Math.max(0, Number(v) || 0)))} />
+        <Mini label="New lender's rate" suffix="%" value={newRate} step={0.05} onChange={(v) => setNewRate(Math.min(30, Math.max(0, Number(v) || 0)))} />
+        <Mini label="Switching costs" money value={costs} onChange={(v) => setCosts(Math.max(0, Number(v) || 0))} />
+      </div>
+
+      <div className="callout" style={verdict.boxStyle}>
+        <span className="callout-num" style={verdict.numStyle}>{verdict.label}</span>
+        <span>{res.reason}</span>
+      </div>
+
+      <div className="compare-table" role="table" aria-label="Balance transfer options" style={{ marginTop: 18 }}>
+        <div className="compare-row compare-cols" role="row">
+          <span className="compare-metric" role="columnheader">Option</span>
+          <span className="compare-val" role="columnheader">Keep same EMI</span>
+          <span className="compare-val" role="columnheader">Keep tenure</span>
+        </div>
+        <div className="compare-row" role="row">
+          <span className="compare-metric" role="rowheader">Monthly EMI</span>
+          <div className="compare-pair" role="none">
+            <span className="compare-val" role="cell">
+              <small>Keep same EMI</small>
+              {inr(res.keepEmi.monthlyEMI)}{res.keepEmi.emiRaised ? ' (raised)' : ''}
+            </span>
+            <span className="compare-val" role="cell">
+              <small>Keep tenure</small>
+              {inr(res.keepTenure.monthlyEMI)} ({emiDiffText})
+            </span>
+          </div>
+        </div>
+        <div className="compare-row" role="row">
+          <span className="compare-metric" role="rowheader">Tenure left</span>
+          <div className="compare-pair" role="none">
+            <span className="compare-val" role="cell">
+              <small>Keep same EMI</small>
+              {duration(res.keepEmi.tenureMonths)} ({monthsSavedText})
+            </span>
+            <span className="compare-val" role="cell">
+              <small>Keep tenure</small>
+              {duration(res.keepTenure.tenureMonths)}
+            </span>
+          </div>
+        </div>
+        <div className="compare-row" role="row">
+          <span className="compare-metric" role="rowheader">Net interest saved</span>
+          <div className="compare-pair" role="none">
+            <span className="compare-val" role="cell">
+              <small>Keep same EMI</small>
+              {formatSignedInr(res.keepEmi.netInterestSaved)}
+            </span>
+            <span className="compare-val" role="cell">
+              <small>Keep tenure</small>
+              {formatSignedInr(res.keepTenure.netInterestSaved)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <ul className="ledger">
+        <li><span>Current EMI</span><span>{inr(res.currentEMI)}/mo</span></li>
+        <li><span>Current remaining interest</span><span>{inr(res.currentTotalInterest)}</span></li>
+        <li><span>Break-even (keep tenure)</span><span>{res.breakEvenMonths === null ? 'Never' : `${res.breakEvenMonths} month${res.breakEvenMonths === 1 ? '' : 's'}`}</span></li>
+      </ul>
+
+      <p className="note">
+        Switching costs cover processing, legal and valuation fees. Break-even is how many months of keep-tenure EMI savings cover those costs. Switches with under ₹50,000 net keep-tenure savings or a break-even beyond 24 months are marked marginal.
+      </p>
+    </div>
+  );
+}
+
 const TOOL_TABS = [
-  { id: 'elig', label: 'How much can I borrow?', render: () => <Eligibility /> },
-  { id: 'rent', label: 'Rent or buy?', render: () => <RentOrBuy /> },
+  { id: 'elig', label: 'How much can I borrow?' },
+  { id: 'rent', label: 'Rent or buy?' },
+  { id: 'switch', label: 'Should I switch lenders?' },
 ] as const;
 
-type ToolTabId = (typeof TOOL_TABS)[number]['id'];
+type ToolTab = (typeof TOOL_TABS)[number]['id'];
 
 export function Tools() {
-  const [tab, setTab] = useState<ToolTabId>('elig');
+  const [tab, setTab] = useState<ToolTab>('elig');
   const baseId = useId();
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const activeTab = TOOL_TABS.find((t) => t.id === tab) ?? TOOL_TABS[0];
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const panelId = `${baseId}-panel`;
 
-  function onTabKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, index: number) {
-    let nextIndex: number | null = null;
-    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TOOL_TABS.length;
-    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TOOL_TABS.length) % TOOL_TABS.length;
-    else if (e.key === 'Home') nextIndex = 0;
-    else if (e.key === 'End') nextIndex = TOOL_TABS.length - 1;
-    if (nextIndex === null) return;
-
+  function handleTabKeyDown(index: number, e: React.KeyboardEvent<HTMLButtonElement>) {
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (index + 1) % TOOL_TABS.length;
+    else if (e.key === 'ArrowLeft') next = (index - 1 + TOOL_TABS.length) % TOOL_TABS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = TOOL_TABS.length - 1;
+    if (next < 0) return;
     e.preventDefault();
-    setTab(TOOL_TABS[nextIndex].id);
-    tabRefs.current[nextIndex]?.focus();
+    setTab(TOOL_TABS[next].id);
+    tabRefs.current[next]?.focus();
   }
 
   return (
     <section className="sheet section tools">
       <p className="kicker"><b>07</b>Before you apply</p>
-      <div className="tabs" role="tablist" aria-label="Planning tools">
-        {TOOL_TABS.map((t, index) => {
-          const selected = t.id === activeTab.id;
-          return (
-            <button
-              key={t.id}
-              ref={(el) => { tabRefs.current[index] = el; }}
-              type="button"
-              id={`${baseId}-tab-${t.id}`}
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`${baseId}-panel-${t.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => setTab(t.id)}
-              onKeyDown={(e) => onTabKeyDown(e, index)}
-            >
-              {t.label}
-            </button>
-          );
-        })}
+      <div className="tabs" role="tablist" aria-label="Before you apply tools">
+        {TOOL_TABS.map((t, index) => (
+          <button
+            key={t.id}
+            ref={(el) => { tabRefs.current[index] = el; }}
+            id={`${baseId}-tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
+            aria-controls={panelId}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => handleTabKeyDown(index, e)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
-      <div
-        id={`${baseId}-panel-${activeTab.id}`}
-        role="tabpanel"
-        aria-labelledby={`${baseId}-tab-${activeTab.id}`}
-        tabIndex={0}
-      >
-        {activeTab.render()}
+      <div role="tabpanel" id={panelId} aria-labelledby={`${baseId}-tab-${tab}`}>
+        {tab === 'elig' && <Eligibility />}
+        {tab === 'rent' && <RentOrBuy />}
+        {tab === 'switch' && <BalanceTransfer />}
       </div>
     </section>
   );

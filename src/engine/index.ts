@@ -38,3 +38,14 @@ export {
   type TargetPayoffInput,
   type TargetPayoffResult,
 } from './solver';
+
+export {
+  calculateBalanceTransfer,
+  TRANSFER_MIN_NET_SAVINGS,
+  TRANSFER_MAX_BREAK_EVEN_MONTHS,
+  type BalanceTransferInput,
+  type BalanceTransferResult,
+  type KeepEmiOption,
+  type KeepTenureOption,
+  type TransferVerdict,
+} from './transfer';
