@@ -269,6 +269,7 @@ export function Tools() {
             type="button"
             role="tab"
             aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
             aria-controls={panelId}
             onClick={() => setTab(t.id)}
             onKeyDown={(e) => handleTabKeyDown(index, e)}
