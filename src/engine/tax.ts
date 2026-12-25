@@ -52,20 +52,20 @@ export interface TaxSummary {
 
 /** Financial year label for a date: April 2026 to March 2027 is "2026-27". */
 export function financialYear(d: Date): string {
-  const start = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
-  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+  return fyLabel(d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1);
 }
+const fyLabel = (startYear: number) => `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
 
 export function taxBenefits(schedule: AmortizationRow[], emiStartDate: string | undefined, t: TaxSettings): TaxSummary {
   const start = (emiStartDate ? parseCalendarDate(emiStartDate) : null) ?? new Date();
-  const byFy = new Map<string, { interest: number; principal: number }>();
+  const firstMonth = start.getFullYear() * 12 + start.getMonth(); // months since year 0
+  const byFy = new Map<number, { interest: number; principal: number }>(); // keyed by the year the FY starts in
   for (const row of schedule) {
-    const d = new Date(start.getFullYear(), start.getMonth() + row.month - 1, 1);
-    const fy = financialYear(d);
-    const cur = byFy.get(fy) ?? { interest: 0, principal: 0 };
+    const fy = Math.floor((firstMonth + row.month - 1 - 3) / 12);
+    let cur = byFy.get(fy);
+    if (!cur) byFy.set(fy, cur = { interest: 0, principal: 0 });
     cur.interest += row.interest;
     cur.principal += row.principal + row.extraPrincipal;
-    byFy.set(fy, cur);
   }
 
   const n = t.borrowers;
@@ -73,13 +73,13 @@ export function taxBenefits(schedule: AmortizationRow[], emiStartDate: string | 
   const rate = t.regime === 'old' ? (Math.max(0, t.slabRate) / 100) * (1 + CESS) : 0;
   const years: TaxYear[] = [];
   let cappedYears = 0;
-  for (const [fy, { interest, principal }] of byFy) {
+  for (const [fyStart, { interest, principal }] of byFy) {
     const per24b = Math.min(interest / n, LIMIT_24B);
     const per80C = Math.min(principal / n, room80C);
     if (interest / n > LIMIT_24B) cappedYears++;
     const d24b = t.regime === 'old' ? per24b * n : 0;
     const d80C = t.regime === 'old' ? per80C * n : 0;
-    years.push({ fy, interest, principal, deduction24b: d24b, deduction80C: d80C, saving: (d24b + d80C) * rate });
+    years.push({ fy: fyLabel(fyStart), interest, principal, deduction24b: d24b, deduction80C: d80C, saving: (d24b + d80C) * rate });
   }
   return {
     years,
