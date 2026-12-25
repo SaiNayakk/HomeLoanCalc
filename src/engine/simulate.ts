@@ -77,7 +77,10 @@ function extraSchedule(input: LoanInput, p: PrepaymentOptions | undefined): (mon
   };
 }
 
-export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simulation {
+interface Totals { firstEMI: number; balance: number; totalInterest: number; totalExtra: number; emiRaised: boolean }
+
+/** Runs the loan month by month up to `lastMonth`, adding a row per month to `schedule` when one is given. */
+function run(input: LoanInput, opts: SimulationOptions, lastMonth: number, schedule?: AmortizationRow[]): Totals {
   const { principal, tenureMonths } = input;
   calculateEMI(input); // validates the input
   const firstEMI = exactEMI(principal, input.annualRate, tenureMonths);
@@ -89,9 +92,8 @@ export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simula
   let rate = input.annualRate;
   let balance = principal;
   let totalInterest = 0, totalExtra = 0, emiRaised = false;
-  const schedule: AmortizationRow[] = [];
 
-  for (let month = 1; balance > 0.005 && month <= MAX_MONTHS; month++) {
+  for (let month = 1; balance > 0.005 && month <= lastMonth; month++) {
     const remaining = Math.max(1, tenureMonths - (month - 1));
     if (opts.stepUp && opts.stepUp.intervalMonths > 0 && month > 1 && (month - 1) % opts.stepUp.intervalMonths === 0) {
       emi *= 1 + opts.stepUp.stepUpPercentage / 100;
@@ -112,7 +114,7 @@ export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simula
 
     totalInterest += interest;
     totalExtra += extra;
-    schedule.push({
+    schedule?.push({
       month,
       openingBalance: round2(balance),
       emiPayment: round2(regular + interest),
@@ -125,14 +127,25 @@ export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simula
     balance = closing;
   }
 
+  return { firstEMI, balance, totalInterest, totalExtra, emiRaised };
+}
+
+export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simulation {
+  const schedule: AmortizationRow[] = [];
+  const { firstEMI, totalInterest, totalExtra, emiRaised } = run(input, opts, MAX_MONTHS, schedule);
   return {
     input,
     monthlyEMI: round2(firstEMI),
     totalInterest: round2(totalInterest),
-    totalPayable: round2(principal + totalInterest + (input.processingFees ?? 0)),
+    totalPayable: round2(input.principal + totalInterest + (input.processingFees ?? 0)),
     schedule,
     actualTenureMonths: schedule.length,
     totalExtraPayments: round2(totalExtra),
     emiRaised,
   };
+}
+
+/** Whether the loan is paid off within `months` (at most 600). Same maths as simulate(), without building the schedule. */
+export function clearsWithin(input: LoanInput, opts: SimulationOptions, months: number): boolean {
+  return run(input, opts, Math.min(months, MAX_MONTHS)).balance <= 0.005;
 }

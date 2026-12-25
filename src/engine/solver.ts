@@ -4,7 +4,7 @@
  */
 
 import type { LoanInput, PrepaymentOptions } from './types';
-import { simulate, type Simulation, type SimulationOptions } from './simulate';
+import { clearsWithin, simulate, type Simulation, type SimulationOptions } from './simulate';
 
 export type PrepaymentFrequency = 1 | 3 | 6 | 12;
 
@@ -114,8 +114,8 @@ export function solvePrepaymentForTargetYear({
   // immediately on the first active prepayment month; if that still misses the
   // target (for instance when extraEMIStartDate is after targetMonths), it's unreachable.
   const maxExtra = Math.ceil(input.principal * 1.1) + 1000;
-  const maxSim = simulate(input, buildOptions(options, maxExtra, frequencyMonths));
-  if (maxSim.actualTenureMonths > targetMonths) {
+  const clears = (extra: number) => clearsWithin(input, buildOptions(options, extra, frequencyMonths), targetMonths);
+  if (!clears(maxExtra)) {
     return {
       status: 'impossible',
       reason: 'unreachable',
@@ -128,20 +128,18 @@ export function solvePrepaymentForTargetYear({
   let lo = 1;
   let hi = maxExtra;
   let best = maxExtra;
-  let bestSim = maxSim;
 
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
-    const sim = simulate(input, buildOptions(options, mid, frequencyMonths));
-    if (sim.actualTenureMonths <= targetMonths) {
+    if (clears(mid)) {
       best = mid;
-      bestSim = sim;
       hi = mid - 1;
     } else {
       lo = mid + 1;
     }
   }
 
+  const bestSim = simulate(input, buildOptions(options, best, frequencyMonths));
   const interestSaved = Math.max(0, Math.round((baseline.totalInterest - bestSim.totalInterest) * 100) / 100);
 
   return {
