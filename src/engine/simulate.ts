@@ -62,19 +62,19 @@ export function monthIndex(emiStartDate: string | undefined, date: string | unde
   return Math.max(1, (d.getFullYear() - s.getFullYear()) * 12 + (d.getMonth() - s.getMonth()) + 1);
 }
 
-function scheduledExtra(input: LoanInput, p: PrepaymentOptions | undefined, month: number): number {
-  if (!p) return 0;
-  let extra = 0;
-  if (p.extraEMIEnabled !== false && p.extraEMIMonthly > 0) {
-    const start = monthIndex(input.emiStartDate, p.extraEMIStartDate) ?? 1;
-    const every = Math.max(1, p.extraEMIFrequencyMonths ?? 1);
-    if (month >= start && (month - start) % every === 0) extra += p.extraEMIMonthly;
-  }
-  if (p.lumpSumEnabled !== false && p.lumpSumPayment?.amount) {
-    const at = monthIndex(input.emiStartDate, p.lumpSumPayment.date) ?? p.lumpSumPayment.month;
-    if (month === at) extra += p.lumpSumPayment.amount;
-  }
-  return extra;
+/** When extra payments fall due, with the dates resolved to month numbers once instead of every month. */
+function extraSchedule(input: LoanInput, p: PrepaymentOptions | undefined): (month: number) => number {
+  const recurring = p && p.extraEMIEnabled !== false && p.extraEMIMonthly > 0 ? p.extraEMIMonthly : 0;
+  const start = recurring ? monthIndex(input.emiStartDate, p!.extraEMIStartDate) ?? 1 : 0;
+  const every = Math.max(1, p?.extraEMIFrequencyMonths ?? 1);
+  const lump = p && p.lumpSumEnabled !== false ? p.lumpSumPayment : undefined;
+  const lumpAt = lump?.amount ? monthIndex(input.emiStartDate, lump.date) ?? lump.month : 0;
+  return (month) => {
+    let extra = 0;
+    if (recurring && month >= start && (month - start) % every === 0) extra += recurring;
+    if (lump?.amount && month === lumpAt) extra += lump.amount;
+    return extra;
+  };
 }
 
 export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simulation {
@@ -83,6 +83,7 @@ export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simula
   const firstEMI = exactEMI(principal, input.annualRate, tenureMonths);
   const rateAt = new Map<number, number>();
   for (const c of opts.rates?.changes ?? []) if (c.month >= 1) rateAt.set(Math.round(c.month), c.newRate);
+  const extraIn = extraSchedule(input, opts.prepayment);
 
   let emi = firstEMI;
   let rate = input.annualRate;
@@ -106,7 +107,7 @@ export function simulate(input: LoanInput, opts: SimulationOptions = {}): Simula
       emiRaised = true;
     }
     const regular = Math.min(emi - interest, balance);
-    const extra = Math.min(scheduledExtra(input, opts.prepayment, month), balance - regular);
+    const extra = Math.min(extraIn(month), balance - regular);
     const closing = balance - regular - extra < 0.005 ? 0 : balance - regular - extra;
 
     totalInterest += interest;
