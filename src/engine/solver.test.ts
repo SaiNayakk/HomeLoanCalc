@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { solvePrepaymentForTargetYear } from './solver';
-import { simulate } from './simulate';
+import { clearsWithin, simulate } from './simulate';
 
 const base = {
   principal: 5_000_000,
@@ -135,6 +135,29 @@ describe('solvePrepaymentForTargetYear', () => {
     expect(huge.status).toBe('solved');
     if (huge.status === 'solved') {
       expect(huge.resultingTenureMonths).toBeLessThanOrEqual(120);
+    }
+  });
+});
+
+describe('clearsWithin', () => {
+  it('agrees with the full simulation just before, at and after the payoff month', () => {
+    const input = { principal: 5_000_000, annualRate: 8.5, tenureMonths: 240, emiStartDate: '2026-10-01' };
+    const prepayment = {
+      extraEMIMonthly: 7_500, extraEMIFrequencyMonths: 3, extraEMIStartDate: '2027-04-01',
+      lumpSumPayment: { month: 1, amount: 400_000, date: '2029-01-01' },
+    };
+    const rates = { changes: [{ month: 30, newRate: 9.25 }, { month: 80, newRate: 7.75 }] };
+    for (const opts of [
+      {},
+      { prepayment },
+      { prepayment, stepUp: { stepUpPercentage: 5, intervalMonths: 12 } },
+      { prepayment, rates: { ...rates, rateChangeMode: 'reduce-emi' as const } },
+      { prepayment, rates: { ...rates, rateChangeMode: 'reduce-tenure' as const } },
+    ]) {
+      const months = simulate(input, opts).actualTenureMonths;
+      expect(clearsWithin(input, opts, months - 1)).toBe(false);
+      expect(clearsWithin(input, opts, months)).toBe(true);
+      expect(clearsWithin(input, opts, months + 1)).toBe(true);
     }
   });
 });

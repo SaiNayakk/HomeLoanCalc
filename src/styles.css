@@ -102,6 +102,8 @@ input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); padding: 30px 32px; }
 @media (max-width: 600px) { .sheet { padding: 22px 18px; } }
 .section { margin-top: 20px; }
+/* Skip layout for sections that are off screen; `auto` remembers each one's real height once seen. */
+.section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .kicker { display: flex; align-items: baseline; gap: 10px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 .kicker b { font-weight: 500; color: var(--green); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .h2 { font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; }
@@ -260,5 +262,6 @@ td.green { color: var(--green); }
   .top-actions, .panel, .dock, .tabs, .tools, .faq, .no-print { display: none !important; }
   .layout { display: block; }
   .sheet { border: 0; padding: 0; }
+  .section { content-visibility: visible; }
   body { background: #fff; color: #000; }
 }

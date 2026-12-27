@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { memo, useId, useMemo, useRef, useState } from 'react';
 import { calculateBalanceTransfer, type TransferVerdict } from '../engine';
 import { duration, inr, short } from '../lib/format';
 import { Mini } from './Field';
@@ -239,7 +239,8 @@ const TOOL_TABS = [
 
 type ToolTab = (typeof TOOL_TABS)[number]['id'];
 
-export function Tools() {
+/** Memoised, like Faq: neither depends on the loan, so changing it shouldn't re-render them. */
+export const Tools = memo(function Tools() {
   const [tab, setTab] = useState<ToolTab>('elig');
   const baseId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -285,7 +286,7 @@ export function Tools() {
       </div>
     </section>
   );
-}
+});
 
 const FAQ = [
   ['How is EMI calculated?', 'EMI = P × r × (1 + r)^n ÷ ((1 + r)^n − 1), where P is the loan amount, r is the annual rate ÷ 12 ÷ 100, and n is the number of months. For ₹50 lakh at 7.5% for 20 years, that is ₹40,280 a month.'],
@@ -297,11 +298,11 @@ const FAQ = [
   ['When rates change, should I reduce EMI or tenure?', 'Keeping the EMI and cutting the tenure saves more interest. Lowering the EMI helps monthly cash flow. Banks default to changing the tenure.'],
 ];
 
-export function Faq() {
+export const Faq = memo(function Faq() {
   return (
     <section className="sheet section faq">
       <p className="kicker"><b>08</b>Questions people ask</p>
       {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
     </section>
   );
-}
+});
