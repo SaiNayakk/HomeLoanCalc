@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-27
+
+### Changed
+- **Faster recalculation:** The calculations behind each input change now take about 0.5 ms instead of 7 to 22 ms. Prepayment dates are resolved once per simulation instead of every month, the target-year solver tests candidates without building full schedules, and tax years are grouped without creating dates. Results are unchanged.
+- **Faster page updates:** A slider step, including layout, takes about a third of the time. The tools and FAQ no longer re-render when the loan changes, and off-screen sections skip layout.
+
 ## [2.1.0] - 2026-12-18
 
 ### Added
